@@ -1,0 +1,27 @@
+services:
+  db:
+    image: postgres:16
+    container_name: hotelbooking-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: app_admin
+      POSTGRES_PASSWORD: app_password
+      POSTGRES_DB: hotelbooking
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # postgres runs everything directly under docker-entrypoint-initdb.d in
+      # alphabetical order (it does NOT recurse into subfolders), so files are
+      # mounted individually with numeric prefixes to control ordering.
+      - ./migrations/001_create_tables.sql:/docker-entrypoint-initdb.d/001_create_tables.sql
+      - ./migrations/002_indexes.sql:/docker-entrypoint-initdb.d/002_indexes.sql
+      - ./seed/seed.sql:/docker-entrypoint-initdb.d/003_seed.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app_admin -d hotelbooking"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:

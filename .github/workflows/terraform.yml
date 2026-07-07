@@ -1,0 +1,95 @@
+name: Terraform Plan
+
+on:
+  pull_request:
+    paths:
+      - "infra/**"
+      - ".github/workflows/terraform.yml"
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  plan:
+    name: fmt / validate / plan (${{ matrix.env }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [dev, prod]
+
+    defaults:
+      run:
+        working-directory: infra/envs/${{ matrix.env }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.5"
+
+      # No real AWS credentials are configured here on purpose — this
+      # assessment is plan-only. `terraform plan -refresh=false` lets the
+      # plan render against the local config without needing to reach real
+      # AWS resources. Wire in `aws-actions/configure-aws-credentials` and
+      # drop -refresh=false once real deployment credentials exist.
+      - name: Terraform fmt (check only)
+        id: fmt
+        run: terraform fmt -check -recursive ../../
+        continue-on-error: true
+
+      - name: Terraform init
+        id: init
+        run: terraform init -backend=false
+
+      - name: Terraform validate
+        id: validate
+        run: terraform validate
+
+      - name: Terraform plan
+        id: plan
+        run: |
+          terraform plan -refresh=false -var-file="${{ matrix.env }}.tfvars" -no-color \
+            > plan_output.txt || true
+          cat plan_output.txt
+
+      - name: Upload plan as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: terraform-plan-${{ matrix.env }}
+          path: infra/envs/${{ matrix.env }}/plan_output.txt
+
+      - name: Comment plan on PR
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const path = 'infra/envs/${{ matrix.env }}/plan_output.txt';
+            let planOutput = fs.existsSync(path) ? fs.readFileSync(path, 'utf8') : 'No plan output produced.';
+            const maxLen = 60000;
+            if (planOutput.length > maxLen) {
+              planOutput = planOutput.slice(0, maxLen) + '\n\n... (truncated, see workflow artifact for full output)';
+            }
+            const body = [
+              `### Terraform Plan — \`${{ matrix.env }}\``,
+              `* fmt: \`${{ steps.fmt.outcome }}\``,
+              `* init: \`${{ steps.init.outcome }}\``,
+              `* validate: \`${{ steps.validate.outcome }}\``,
+              '',
+              '<details><summary>Show plan</summary>',
+              '',
+              '```',
+              planOutput,
+              '```',
+              '</details>'
+            ].join('\n');
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body
+            });
