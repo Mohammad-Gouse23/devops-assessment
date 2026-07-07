@@ -1,0 +1,49 @@
+## HOW TO USE
+## This file is committed (unlike override.tf, which is gitignored) so it's
+## available to anyone who clones this repo. To run a fully offline
+## terraform plan with zero AWS credentials configured, copy this file:
+##
+##   cp override.tf.example override.tf
+##   terraform init -reconfigure
+##   terraform validate
+##   terraform plan -refresh=false -var-file=dev.tfvars
+##
+## WHY THIS EXISTS
+## backend.tf declares a real "s3" backend + a real AWS provider, which is
+## what a real team would use day-to-day. But that backend points at S3
+## bucket/DynamoDB table names that are illustrative placeholders - they
+## don't exist - so a plain `terraform init` against backend.tf alone will
+## fail trying to reach them, regardless of whether you have AWS
+## credentials configured. Since the assessment brief says actual AWS
+## deployment isn't required, this override lets `init`/`validate`/`plan`
+## run completely offline instead:
+##
+##   - Terraform allows a file named `override.tf` (or *_override.tf) to
+##     legally redefine a block already declared elsewhere - this is a
+##     documented Terraform mechanism, not a hack.
+##   - Swapping to a "local" backend means state is written to a throwaway
+##     terraform.tfstate file in this folder instead of S3.
+##   - The AWS provider normally calls STS GetCallerIdentity as soon as it
+##     initializes (to validate credentials / fetch the account ID), which
+##     fails immediately with no real credentials configured. The flags
+##     below skip that entirely and use dummy credentials, so `plan` can
+##     still render the full resource graph without touching AWS at all.
+##
+## If you DO have real AWS credentials and want to test against an actual
+## S3 backend instead, just don't copy this file - backend.tf and the
+## provider block in it will be used as-is.
+
+terraform {
+  backend "local" {
+    path = "terraform.tfstate"
+  }
+}
+
+provider "aws" {
+  access_key                  = "test"
+  secret_key                  = "test"
+  skip_credentials_validation = true
+  skip_requesting_account_id  = true
+  skip_region_validation      = true
+  skip_metadata_api_check     = true
+}

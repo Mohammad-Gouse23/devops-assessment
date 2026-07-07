@@ -1,0 +1,22 @@
+## See infra/envs/dev/override.tf.example for full explanation.
+##
+## To run a fully offline plan with zero AWS credentials:
+##   cp override.tf.example override.tf
+##   terraform init -reconfigure
+##   terraform validate
+##   terraform plan -refresh=false -var-file=prod.tfvars
+
+terraform {
+  backend "local" {
+    path = "terraform.tfstate"
+  }
+}
+
+provider "aws" {
+  access_key                  = "test"
+  secret_key                  = "test"
+  skip_credentials_validation = true
+  skip_requesting_account_id  = true
+  skip_region_validation      = true
+  skip_metadata_api_check     = true
+}

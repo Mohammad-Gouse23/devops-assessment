@@ -59,18 +59,30 @@ Each environment has its own `variables.tf`, `*.tfvars`, and `backend.tf` (separ
 
 ### Validating Terraform (no AWS credentials needed)
 
+`backend.tf` declares a real S3 backend + AWS provider, which is what a real
+team would point at day-to-day. Those bucket/table names are illustrative
+placeholders, though — they don't exist — so a plain `terraform init`
+against `backend.tf` alone will try to reach them and fail, regardless of
+whether real AWS credentials are configured. Since actual deployment isn't
+required for this assessment, each environment ships an `override.tf.example`
+that swaps in a local backend and dummy AWS credentials so `init` /
+`validate` / `plan` all run **fully offline**:
+
 ```bash
 cd infra/envs/dev      # or infra/envs/prod
+cp override.tf.example override.tf
 terraform fmt -check -recursive ../../
-terraform init -backend=false
+terraform init -reconfigure
 terraform validate
 terraform plan -refresh=false -var-file=dev.tfvars     # or prod.tfvars in envs/prod
 ```
 
-> `-backend=false` skips the S3 backend (which needs a real bucket) so `init`
-> works without AWS access. `-refresh=false` on `plan` avoids the plan trying
-> to read live state from AWS. This mirrors exactly how the assessment says
-> it will be reviewed.
+`override.tf` is a Terraform-recognized mechanism (not a hack) for locally
+redefining a block — here, the `backend` and `provider "aws"` blocks — and
+is gitignored so it never gets committed; `override.tf.example` is the
+committed, reviewable version of the same file. If you *do* have real AWS
+credentials and want to test against an actual S3 backend, skip the `cp`
+step and `backend.tf` will be used as-is.
 
 ### Part 3: CI workflow (optional, implemented)
 
